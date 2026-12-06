@@ -19,7 +19,7 @@ class FormPage(BasePage):
         pill = tk.Frame(head, bg=T.BG, highlightbackground="#888", highlightthickness=1)
         pill.pack(side="right", anchor="n")
         self.tab_form = tk.Label(pill, text="Form", font=(T.FONT, 8), padx=18, pady=2, cursor="hand2")
-        self.tab_set = tk.Label(pill, text="🎓 Settings", font=(T.FONT, 8), padx=12, pady=2, cursor="hand2")
+        self.tab_set = tk.Label(pill, text="Settings", font=(T.FONT, 8), padx=12, pady=2, cursor="hand2")
         self.tab_form.pack(side="left")
         self.tab_set.pack(side="left")
         self.tab_form.bind("<Button-1>", lambda e: self.show_tab("form"))

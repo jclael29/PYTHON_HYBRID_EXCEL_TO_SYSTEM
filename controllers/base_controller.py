@@ -51,6 +51,7 @@ class BaseController:
 
     def attach(self, view):
         self.view = view
+        self.view.refresh_template_options()
 
     # ---------- template ----------
     def _default_template(self):
@@ -58,7 +59,12 @@ class BaseController:
 
     # ---------- pickers ----------
     def _pick_folder(self, var, title):
-        p = filedialog.askdirectory(title=title, mustexist=True)
+        p = filedialog.askdirectory(
+            parent=self.root,
+            title=title,
+            initialdir=var.get() or config.BASE_DIR,
+            mustexist=True,
+        )
         if p:
             var.set(p)
 
@@ -155,7 +161,7 @@ class BaseController:
             "confirmoverwrite": False,
         }
         if self.g11_path.get():
-            opts["initialdir"] = os.path.dirname(self.g11_path.get())
+            opts["initialdir"] = self.g11_path.get()
         chosen = filedialog.asksaveasfilename(**opts)
         if not chosen:          # kinansela ng user
             self.view.show_cancelled()

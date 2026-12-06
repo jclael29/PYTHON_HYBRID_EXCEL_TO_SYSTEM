@@ -85,6 +85,7 @@ def _make_form9_workbook(path, student, grade11, include_optional_terms=True):
         values = {
             "name": student["name"],
             "lrn": student["lrn"],
+            "sex": student["sex"],
             "last_school": "Previous School",
             "school_year": "2026-2027",
         }
@@ -159,12 +160,14 @@ class FolderProcessingTests(unittest.TestCase):
                 {
                     "lrn": "000000000101",
                     "name": "Student One",
+                    "sex": "MALE",
                     "grade_name": "Different Grade Row Name",
                     "grade": 81,
                 },
                 {
                     "lrn": "000000000102",
                     "name": "Student Two",
+                    "sex": "FEMALE",
                     "grade_name": "Another Grade Row Name",
                     "grade": 92,
                 },
@@ -190,12 +193,15 @@ class FolderProcessingTests(unittest.TestCase):
             self.assertEqual(engine.stats["missing"], 0)
             self.assertEqual(engine.stats["failed"], 0)
             self.assertEqual(len(engine.results), 2)
-            output_folder = os.path.join(temp_dir, "combined")
-            self.assertEqual(engine.save_to(output_folder), 2)
+            output_folder = os.path.join(temp_dir, config_form9.OUTPUT_FOLDER_NAME)
+            with patch("services.form9_engine._recalculate_workbooks"):
+                self.assertEqual(engine.save_to(output_folder), 2)
             self.assertEqual(
                 set(os.listdir(output_folder)),
-                {"Student One.xlsx", "Student Two.xlsx", "processing_log.txt"},
+                {"MALE", "FEMALE", "processing_log.txt"},
             )
+            self.assertEqual(len(os.listdir(os.path.join(output_folder, "MALE"))), 1)
+            self.assertEqual(len(os.listdir(os.path.join(output_folder, "FEMALE"))), 1)
 
     def test_template_choices_only_include_matching_templates(self):
         with tempfile.TemporaryDirectory() as temp_dir:

@@ -1,6 +1,6 @@
 """
 FORM 9 ENGINE (walang tkinter - pwedeng i-test mag-isa)
-Grade 11 conso + Grade 12 conso -> FORM 9 TEMPLATE (isang sheet), isang file kada student.
+Grade 11 at Grade 12 folders -> FORM 9 TEMPLATE (isang sheet), isang file kada student.
 Pareho ang daloy ng SF10; iba lang ang mga target na cell (nasa config_form9.py).
 """
 import os
@@ -11,9 +11,49 @@ import config_form9 as cfg
 from services.excel_utils import (
     check_xlsx, clean, clean_text, col_get, find_sheet, fmt_birthday,
     list_excel_files, lrns_in_row, merge_rows, norm_lrn, norm_name,
-    safe_filename, unique_name_lrns,
+    round_nearest_whole, safe_filename, sex_output_folder, unique_name_lrns,
 )
 from services.template_patcher import SingleSheetPatcher
+
+
+def _recalculate_workbooks(paths):
+    """Force Excel to fully recalculate and save each generated Form 9 workbook."""
+    paths = tuple(paths)
+    if not paths:
+        return
+
+    try:
+        from win32com.client import DispatchEx
+    except ImportError as exc:
+        raise OSError("Form 9 recalculation requires pywin32 and Microsoft Excel.") from exc
+
+    excel = None
+    try:
+        excel = DispatchEx("Excel.Application")
+        excel.Visible = False
+        excel.DisplayAlerts = False
+        for path in paths:
+            workbook = None
+            try:
+                workbook = excel.Workbooks.Open(
+                    os.path.abspath(path), UpdateLinks=0, ReadOnly=False
+                )
+                excel.CalculateFullRebuild()
+                workbook.Save()
+            except Exception as exc:
+                raise OSError(
+                    f"Could not fully recalculate Form 9 workbook: {path}"
+                ) from exc
+            finally:
+                if workbook is not None:
+                    workbook.Close(SaveChanges=False)
+    except OSError:
+        raise
+    except Exception as exc:
+        raise OSError("Could not start Excel to recalculate Form 9 workbooks.") from exc
+    finally:
+        if excel is not None:
+            excel.Quit()
 
 
 class Form9Engine:
@@ -23,7 +63,7 @@ class Form9Engine:
         self.report = report  # report(percent, status_text, stats_dict)
         self.stats = {"processed": 0, "success": 0, "missing": 0, "failed": 0}
         self.log = []
-        self.results = []     # [(filename, bytes)] - nasa memory pa, hindi pa naka-save
+        self.results = []     # [(sex_folder, filename, bytes)] - nasa memory pa
 
     def _say(self, pct, text):
         self.report(pct, text, dict(self.stats))
@@ -33,12 +73,21 @@ class Form9Engine:
         ws = wb.worksheets[0]  # MASTER SHEET = pinaka unang sheet
         students = []
         for row in ws.iter_rows(min_row=cfg.MASTER_START_ROW, values_only=True):
-            name = clean(col_get(row, cols["name"]))
             lrn = clean(col_get(row, cols["lrn"]))
-            if name is None and lrn is None:
-                continue
             rec = {k: (clean_text if k in cfg.TEXT_KEYS or k == "lrn" else clean)(col_get(row, c))
                    for k, c in cols.items()}
+            if "name" not in rec:
+                parts = {
+                    key: str(rec[key]).strip().upper() if rec.get(key) is not None else ""
+                    for key in ("last", "first", "middle")
+                }
+                last = parts["last"]
+                given = " ".join(part for part in (parts["first"], parts["middle"]) if part)
+                rec["name"] = (
+                    f"{last}, {given}" if last and given else last or given
+                ) or None
+            if rec["name"] is None and lrn is None:
+                continue
             rec["lrn"] = norm_lrn(rec["lrn"])
             students.append(rec)
         return students
@@ -168,9 +217,15 @@ class Form9Engine:
     def save_to(self, folder):
         """Isulat sa disk ang lahat ng na-process (tinatawag lang kapag pinindot ang Save As)."""
         os.makedirs(folder, exist_ok=True)
-        for name, data in self.results:
-            with open(os.path.join(folder, name), "wb") as f:
+        for subfolder in ("MALE", "FEMALE"):
+            os.makedirs(os.path.join(folder, subfolder), exist_ok=True)
+        for subfolder, name, data in self.results:
+            with open(os.path.join(folder, subfolder, name), "wb") as f:
                 f.write(data)
+        _recalculate_workbooks([
+            os.path.join(folder, subfolder, name)
+            for subfolder, name, _ in self.results
+        ])
         with open(os.path.join(folder, "processing_log.txt"), "w", encoding="utf-8") as f:
             f.write("\n".join(self.log) if self.log else "Walang problema.")
         return len(self.results)
@@ -203,7 +258,7 @@ class Form9Engine:
                     missing.append(f"walang {sc['name']}")
                 continue
             for src, dst in sc["map"]:
-                v = clean(col_get(row, src))
+                v = round_nearest_whole(col_get(row, src))
                 if v is not None:
                     writes[dst] = v
 
@@ -225,6 +280,8 @@ class Form9Engine:
                 if v is not None:
                     writes[dst] = v
 
+        output_group = sex_output_folder(st.get("sex"), st.get("name") or st["lrn"])
+
         # i-build sa memory (hindi pa isinusulat sa disk)
         fname = safe_filename(str(st["name"] or st["lrn"]))
         final, n = fname, 2
@@ -232,5 +289,5 @@ class Form9Engine:
             final = f"{fname} ({n})"
             n += 1
         used_names.add(final.upper())
-        self.results.append((final + ".xlsx", self.patcher.build_bytes(writes)))
+        self.results.append((output_group, final + ".xlsx", self.patcher.build_bytes(writes)))
         return missing

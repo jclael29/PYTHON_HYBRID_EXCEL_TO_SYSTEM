@@ -1,6 +1,6 @@
 """
 SF10 ENGINE (walang tkinter - pwedeng i-test mag-isa)
-Grade 11 conso + Grade 12 conso -> SF10 template, isang file kada student.
+Grade 11 at Grade 12 folders -> SF10 template, isang file kada student.
 """
 import os
 
@@ -10,7 +10,7 @@ import config
 from services.excel_utils import (
     check_xlsx, clean, clean_text, col_get, find_sheet, fmt_birthday,
     list_excel_files, lrns_in_row, merge_rows, norm_lrn, norm_name,
-    safe_filename, unique_name_lrns,
+    safe_filename, sex_output_folder, unique_name_lrns,
 )
 from services.template_patcher import TemplatePatcher
 
@@ -22,7 +22,7 @@ class SF10Engine:
         self.report = report  # report(percent, status_text, stats_dict)
         self.stats = {"processed": 0, "success": 0, "missing": 0, "failed": 0}
         self.log = []
-        self.results = []     # [(filename, bytes)] - nasa memory pa, hindi pa naka-save
+        self.results = []     # [(sex_folder, filename, bytes)] - nasa memory pa
 
     def _say(self, pct, text):
         self.report(pct, text, dict(self.stats))
@@ -167,8 +167,10 @@ class SF10Engine:
     def save_to(self, folder):
         """Isulat sa disk ang lahat ng na-process (tinatawag lang kapag pinindot ang Save)."""
         os.makedirs(folder, exist_ok=True)
-        for name, data in self.results:
-            with open(os.path.join(folder, name), "wb") as f:
+        for subfolder in ("MALE", "FEMALE"):
+            os.makedirs(os.path.join(folder, subfolder), exist_ok=True)
+        for subfolder, name, data in self.results:
+            with open(os.path.join(folder, subfolder, name), "wb") as f:
                 f.write(data)
         with open(os.path.join(folder, "processing_log.txt"), "w", encoding="utf-8") as f:
             f.write("\n".join(self.log) if self.log else "Walang problema.")
@@ -243,6 +245,8 @@ class SF10Engine:
                     back[dst] = v
 
         # i-build sa memory (hindi pa isinusulat sa disk)
+        output_group = sex_output_folder(st.get("sex"), st.get("name") or st["lrn"])
+
         base = ", ".join(p for p in [st.get("last")] if p)
         rest = " ".join(p for p in [st.get("first"), st.get("middle")] if p)
         fname = safe_filename(f"{base}, {rest}" if base and rest else (st["name"] or st["lrn"]))
@@ -251,5 +255,5 @@ class SF10Engine:
             final = f"{fname} ({n})"
             n += 1
         used_names.add(final.upper())
-        self.results.append((final + ".xlsx", self.patcher.build_bytes(front, back)))
+        self.results.append((output_group, final + ".xlsx", self.patcher.build_bytes(front, back)))
         return missing
