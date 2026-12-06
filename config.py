@@ -4,6 +4,7 @@ Lahat ng settings at cell maps nandito. Edit dito kung may nagbago sa template o
 import os
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+TEMPLATE_DIR = BASE_DIR
 
 APP_TITLE = "Trace College - Form Automation"
 TEMPLATE_NAME = "GAS_SHS_TEMPLATE_SF10.xlsx"
@@ -66,6 +67,7 @@ FRONT_GRADE_COLS = ("AT", "AY")
 
 # G12 grade sheets (B8 pababa) -> BACK (2)
 G12_START_ROW = 8
+OPTIONAL_G12_SHEETS = frozenset({"2ND T", "3RD T"})
 G12_SHEETS = {
     "1ST T": {"map": [("C", "AY11"), ("D", "AY12"), ("E", "AY13"),
                       ("F", "AY14"), ("G", "AY15"), ("H", "AY16")]},

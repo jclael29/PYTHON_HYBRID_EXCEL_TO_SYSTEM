@@ -16,7 +16,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox
 
 import config
-from services.excel_utils import find_template
+from services.excel_utils import find_template, list_template_files, list_templates
 
 
 class BaseController:
@@ -34,7 +34,15 @@ class BaseController:
         self.view = None
         self.g11_path = tk.StringVar(master=root)
         self.g12_path = tk.StringVar(master=root)
+        self.template_files = list_templates(
+            config.TEMPLATE_DIR, self.template_name, self.template_keywords
+        )
+        self.template_dir = config.TEMPLATE_DIR
+        self.template_options = [os.path.basename(path) for path in self.template_files]
         self.template_path = tk.StringVar(master=root, value=self._default_template())
+        self.template_choice = tk.StringVar(
+            master=root, value=os.path.basename(self.template_path.get())
+        )
         self.engine = None        # may laman pagkatapos ng processing (hindi pa naka-save)
         self.last_out = ""        # huling folder na na-save
         self.q = queue.Queue()
@@ -46,30 +54,62 @@ class BaseController:
 
     # ---------- template ----------
     def _default_template(self):
-        return find_template((config.BASE_DIR, os.getcwd()), self.template_name, self.template_keywords)
+        return find_template((config.TEMPLATE_DIR,), self.template_name, self.template_keywords)
 
     # ---------- pickers ----------
-    def _pick_excel(self, var, title):
-        p = filedialog.askopenfilename(title=title, filetypes=[("Excel", "*.xlsx *.xlsm"), ("All", "*.*")])
+    def _pick_folder(self, var, title):
+        p = filedialog.askdirectory(title=title, mustexist=True)
         if p:
             var.set(p)
 
     def pick_g11(self):
-        self._pick_excel(self.g11_path, "Grade 11 Automated Conso")
+        self._pick_folder(self.g11_path, "Select Grade 11 Automated Conso and E-card folder")
 
     def pick_g12(self):
-        self._pick_excel(self.g12_path, "Grade 12 Automated Conso")
+        self._pick_folder(self.g12_path, "Select Grade 12 Automated Conso and E-card folder")
 
-    def pick_template(self):
-        self._pick_excel(self.template_path, self.template_name)
+    def pick_template_folder(self):
+        opts = {"title": "Choose template folder", "mustexist": True}
+        if os.path.isdir(self.template_dir):
+            opts["initialdir"] = self.template_dir
+        folder = filedialog.askdirectory(**opts)
+        if not folder:
+            return
+        try:
+            files = list_template_files(folder)
+        except ValueError as exc:
+            messagebox.showerror("Templates", f"Could not read the selected folder:\n\n{exc}")
+            return
+
+        self.template_dir = folder
+        self.template_files = files
+        self.template_options = [os.path.basename(path) for path in files]
+        selected = find_template((folder,), self.template_name, self.template_keywords)
+        if not selected and files:
+            selected = files[0]
+        self.template_path.set(selected)
+        self.template_choice.set(os.path.basename(selected) if selected else "")
+        if self.view is not None:
+            self.view.refresh_template_options()
+        if not files:
+            messagebox.showwarning(
+                "Templates",
+                f"No Excel template files were found in:\n{folder}",
+            )
+
+    def select_template(self, filename):
+        for path in self.template_files:
+            if os.path.basename(path) == filename:
+                self.template_path.set(path)
+                return
 
     # ---------- run (hakbang 1) ----------
     def start(self):
         if self.running:
             return
         g11, g12, tpl = self.g11_path.get(), self.g12_path.get(), self.template_path.get()
-        if not g11 or not g12:
-            messagebox.showwarning("Kulang", "Pumili muna ng Grade 11 at Grade 12 file.")
+        if not g11 or not os.path.isdir(g11) or not g12 or not os.path.isdir(g12):
+            messagebox.showwarning("Kulang", "Pumili ng valid na Grade 11 at Grade 12 folder.")
             return
         if not tpl or not os.path.exists(tpl):
             messagebox.showwarning("Template", f"Hanapin ang {self.template_name} sa Settings.")

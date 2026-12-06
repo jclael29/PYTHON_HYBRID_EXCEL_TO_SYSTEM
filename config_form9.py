@@ -51,6 +51,7 @@ G11_SHEETS = {
 }
 
 # ---- GRADE 12 conso (pangalan nasa column B, row 8 pababa) ----
+OPTIONAL_G12_SHEETS = frozenset({"2ND T", "3RD T"})
 G12_SHEETS = {
     "1ST T": {"index": 3, "start_row": 8,                          # pang-4 na sheet
               "map": [("C", "D34"), ("D", "D36"), ("E", "D38"),

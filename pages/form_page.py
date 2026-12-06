@@ -69,12 +69,12 @@ class FormPage(BasePage):
                     bordercolor=T.GRAY, lightcolor=T.MAROON, darkcolor=T.MAROON, thickness=14)
 
     def _build_form(self, parent):
-        section_title(parent, "▥", "File Configuration")
+        section_title(parent, "▥", "Folder Configuration")
         files = card(parent)
         FileSlot(files, "GRADE 11 AUTOMATED CONSO AND ECARD", self.c.g11_path,
-                 "Browse Excel", self.c.pick_g11)
+                 "Browse Folder", self.c.pick_g11)
         FileSlot(files, "GRADE 12 AUTOMATED CONSO AND ECARD", self.c.g12_path,
-                 "Browse E-card", self.c.pick_g12, divider=False)
+                 "Browse Folder", self.c.pick_g12, divider=False)
 
         section_title(parent, "◔", "Processing")
         prog = card(parent)
@@ -98,13 +98,44 @@ class FormPage(BasePage):
         box = card(parent)
         f = tk.Frame(box, bg=T.BG)
         f.pack(fill="x", padx=16, pady=10)
-        tk.Label(f, text=f"{self.c.template_label} ({self.c.template_name})", bg=T.BG, font=(T.FONT, 11)).pack(anchor="w")
+        tk.Label(f, text=self.c.template_label, bg=T.BG, font=(T.FONT, 11)).pack(anchor="w")
         row = tk.Frame(f, bg=T.BG)
         row.pack(fill="x", pady=4)
-        tk.Entry(row, textvariable=self.c.template_path, relief="solid", bd=1).pack(side="left", fill="x", expand=True, ipady=4)
-        tk.Button(row, text="Browse", bg=T.GRAY, relief="flat", command=self.c.pick_template).pack(side="left", padx=6, ipadx=10)
+        self.template_combo = ttk.Combobox(
+            row,
+            textvariable=self.c.template_choice,
+            values=self.c.template_options,
+            state="readonly",
+        )
+        self.template_combo.pack(side="left", fill="x", expand=True, ipady=3)
+        self.template_combo.bind(
+            "<<ComboboxSelected>>",
+            lambda _event: self.c.select_template(self.c.template_choice.get()),
+        )
+        tk.Button(
+            row,
+            text="Choose Folder",
+            bg=T.GRAY,
+            relief="flat",
+            command=self.c.pick_template_folder,
+        ).pack(side="left", padx=6, ipadx=10)
+        self.template_hint = tk.Label(
+            f,
+            bg=T.BG,
+            fg=T.MUTED,
+            font=(T.FONT, 8),
+        )
+        self.template_hint.pack(anchor="w")
+        self.refresh_template_options()
         tk.Label(box, text=f'Pagkatapos ng processing, kusang lalabas ang Save As: pumili ng destination at ilagay ang pangalan ng folder (default: "{self.c.output_folder_name}").',
                  bg=T.BG, fg=T.MUTED, font=(T.FONT, 8)).pack(anchor="w", padx=16, pady=(0, 10))
+
+    def refresh_template_options(self):
+        self.template_combo.configure(values=self.c.template_options)
+        if self.c.template_options:
+            self.template_hint.config(text=f"Choose a template from {self.c.template_dir}")
+        else:
+            self.template_hint.config(text="No matching templates found in the selected folder.")
 
     # ---------- tabs ----------
     def show_tab(self, which):

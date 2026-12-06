@@ -47,7 +47,52 @@ def norm_lrn(v):
         return ""
     if isinstance(v, float) and v.is_integer():
         v = int(v)
-    return re.sub(r"\s+", "", str(v)).replace(".0", "") if str(v).strip() else ""
+    value = re.sub(r"\s+", "", str(v).strip())
+    return value[:-2] if value.endswith(".0") else value
+
+
+def unique_name_lrns(students):
+    """Map only unambiguous normalized student names to LRNs."""
+    matches = {}
+    ambiguous = set()
+    for student in students:
+        name = norm_name(student.get("name"))
+        lrn = student.get("lrn")
+        if not name or not lrn:
+            continue
+        if name in matches and matches[name] != lrn:
+            ambiguous.add(name)
+        else:
+            matches[name] = lrn
+    for name in ambiguous:
+        matches.pop(name, None)
+    return matches
+
+
+def lrns_in_row(row, known_lrns):
+    """Find exact known LRNs anywhere in a grade-sheet row."""
+    found = set()
+    for value in row:
+        lrn = norm_lrn(value)
+        if lrn and lrn in known_lrns:
+            found.add(lrn)
+    return found
+
+
+def merge_rows(existing, incoming):
+    """Keep the first populated cell from either duplicate row."""
+    if existing is None:
+        return incoming
+    merged = []
+    for index in range(max(len(existing), len(incoming))):
+        old = existing[index] if index < len(existing) else None
+        new = incoming[index] if index < len(incoming) else None
+        if isinstance(old, str) and (not old.strip() or old.startswith("#")):
+            old = None
+        if isinstance(new, str) and (not new.strip() or new.startswith("#")):
+            new = None
+        merged.append(old if old is not None else new)
+    return tuple(merged)
 
 
 def col_get(row, col):
@@ -113,3 +158,61 @@ def find_template(dirs, name, keywords):
             if all(k in up for k in keywords):
                 return os.path.join(d, f)
     return ""
+
+
+def list_excel_files(folder, label):
+    """Return all Excel workbooks in a selected source folder."""
+    if not os.path.isdir(folder):
+        raise ValueError(f"Hindi makita ang {label} folder:\n{folder}")
+    try:
+        paths = sorted(
+            (
+                os.path.join(folder, name)
+                for name in os.listdir(folder)
+                if name.lower().endswith((".xlsx", ".xlsm"))
+                and not name.startswith("~$")
+                and os.path.isfile(os.path.join(folder, name))
+            ),
+            key=str.lower,
+        )
+    except OSError as exc:
+        raise ValueError(f"Hindi mabasa ang {label} folder:\n{folder}\n{exc}") from exc
+    if not paths:
+        raise ValueError(f"Walang Excel file sa {label} folder:\n{folder}")
+    return paths
+
+
+def list_templates(folder, name, keywords):
+    """List matching templates available in the configured template folder."""
+    if not os.path.isdir(folder):
+        return []
+    exact_name = name.upper()
+    matches = []
+    for filename in sorted(os.listdir(folder), key=str.lower):
+        upper_name = filename.upper()
+        if filename.startswith("~$") or not upper_name.endswith((".XLSX", ".XLSM")):
+            continue
+        if upper_name == exact_name or all(keyword.upper() in upper_name for keyword in keywords):
+            path = os.path.join(folder, filename)
+            if os.path.isfile(path):
+                matches.append(path)
+    return matches
+
+
+def list_template_files(folder):
+    """List every Excel workbook in a user-selected template folder."""
+    if not os.path.isdir(folder):
+        raise ValueError(f"Template folder does not exist:\n{folder}")
+    try:
+        return sorted(
+            (
+                os.path.join(folder, filename)
+                for filename in os.listdir(folder)
+                if filename.lower().endswith((".xlsx", ".xlsm"))
+                and not filename.startswith("~$")
+                and os.path.isfile(os.path.join(folder, filename))
+            ),
+            key=str.lower,
+        )
+    except OSError as exc:
+        raise ValueError(f"Could not read the template folder:\n{folder}\n{exc}") from exc

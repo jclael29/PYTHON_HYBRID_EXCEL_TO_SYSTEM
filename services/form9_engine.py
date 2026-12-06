@@ -10,7 +10,8 @@ from openpyxl import load_workbook
 import config_form9 as cfg
 from services.excel_utils import (
     check_xlsx, clean, clean_text, col_get, find_sheet, fmt_birthday,
-    norm_lrn, norm_name, safe_filename,
+    list_excel_files, lrns_in_row, merge_rows, norm_lrn, norm_name,
+    safe_filename, unique_name_lrns,
 )
 from services.template_patcher import SingleSheetPatcher
 
@@ -36,46 +37,101 @@ class Form9Engine:
             lrn = clean(col_get(row, cols["lrn"]))
             if name is None and lrn is None:
                 continue
-            rec = {k: (clean_text if k in cfg.TEXT_KEYS else clean)(col_get(row, c))
+            rec = {k: (clean_text if k in cfg.TEXT_KEYS or k == "lrn" else clean)(col_get(row, c))
                    for k, c in cols.items()}
             rec["lrn"] = norm_lrn(rec["lrn"])
             students.append(rec)
         return students
 
-    def _read_grade_sheet(self, ws, start_row):
-        """name(normalized) -> row tuple"""
+    def _read_grade_sheet(self, ws, start_row, name_to_lrn, known_lrns):
+        """Map each grade row to the matching LRN, using unique names as fallback."""
         out = {}
         for row in ws.iter_rows(min_row=start_row, values_only=True):
-            key = norm_name(col_get(row, "B"))
-            if key and key not in out:
-                out[key] = row
+            row_lrns = lrns_in_row(row, known_lrns)
+            if len(row_lrns) > 1:
+                continue
+            lrn = next(iter(row_lrns), None)
+            if lrn is None:
+                lrn = name_to_lrn.get(norm_name(col_get(row, "B")))
+            if lrn:
+                out[lrn] = merge_rows(out.get(lrn), row)
         return out
 
     # ---- main ----
     def run(self):
-        check_xlsx(self.g11_path, "Grade 11 file")
-        check_xlsx(self.g12_path, "Grade 12 file")
+        g11_files = list_excel_files(self.g11_path, "Grade 11")
+        g12_files = list_excel_files(self.g12_path, "Grade 12")
+        for path in g11_files:
+            check_xlsx(path, "Grade 11 file")
+        for path in g12_files:
+            check_xlsx(path, "Grade 12 file")
         check_xlsx(self.template_path, "Form 9 template")
         self.patcher = SingleSheetPatcher(self.template_path)
 
-        self._say(2, "Binabasa ang Grade 11 file...")
-        wb11 = load_workbook(self.g11_path, data_only=True, read_only=True)
-        students11 = self._read_master(wb11, cfg.G11_MASTER_COLS)   # LRN lang ang kailangan
-        g11_by_lrn = {s["lrn"]: s for s in students11 if s["lrn"]}
-        sems = {}
-        for key, sc in cfg.G11_SHEETS.items():
-            ws = find_sheet(wb11, sc["name"], sc["index"])
-            sems[key] = self._read_grade_sheet(ws, sc["start_row"])
-        wb11.close()
+        g11_by_lrn, g11_grades_by_lrn = {}, {}
+        for index, path in enumerate(g11_files, 1):
+            self._say(2, f"Binabasa ang Grade 11 file {index}/{len(g11_files)}...")
+            wb = load_workbook(path, data_only=True, read_only=True)
+            try:
+                students = self._read_master(wb, cfg.G11_MASTER_COLS)
+                for student in students:
+                    lrn = student["lrn"]
+                    if not lrn:
+                        continue
+                    existing = g11_by_lrn.setdefault(lrn, student)
+                    if existing is not student:
+                        for field, value in student.items():
+                            if existing.get(field) is None and value is not None:
+                                existing[field] = value
+                name_to_lrn = unique_name_lrns(students)
+                known_lrns = {student["lrn"] for student in students if student["lrn"]}
+                for key, sc in cfg.G11_SHEETS.items():
+                    ws = find_sheet(wb, sc["name"], sc["index"])
+                    rows = self._read_grade_sheet(
+                        ws, sc["start_row"], name_to_lrn, known_lrns
+                    )
+                    for lrn, row in rows.items():
+                        grades = g11_grades_by_lrn.setdefault(lrn, {})
+                        grades[key] = merge_rows(grades.get(key), row)
+            finally:
+                wb.close()
 
-        self._say(6, "Binabasa ang Grade 12 file...")
-        wb12 = load_workbook(self.g12_path, data_only=True, read_only=True)
-        students12 = self._read_master(wb12, cfg.MASTER_COLS)       # dito galing ang student info
-        g12_sheets = {}
-        for key, sc in cfg.G12_SHEETS.items():
-            ws = find_sheet(wb12, key, sc["index"])
-            g12_sheets[key] = self._read_grade_sheet(ws, sc["start_row"])
-        wb12.close()
+        students12_by_lrn, students12_without_lrn = {}, []
+        g12_grades_by_lrn = {}
+        for index, path in enumerate(g12_files, 1):
+            self._say(6, f"Binabasa ang Grade 12 file {index}/{len(g12_files)}...")
+            wb = load_workbook(path, data_only=True, read_only=True)
+            try:
+                students = self._read_master(wb, cfg.MASTER_COLS)
+                name_to_lrn = unique_name_lrns(students)
+                known_lrns = {student["lrn"] for student in students if student["lrn"]}
+                for student in students:
+                    lrn = student["lrn"]
+                    if not lrn:
+                        students12_without_lrn.append(student)
+                        continue
+                    existing = students12_by_lrn.setdefault(lrn, student)
+                    if existing is not student:
+                        for field, value in student.items():
+                            if existing.get(field) is None and value is not None:
+                                existing[field] = value
+                for key, sc in cfg.G12_SHEETS.items():
+                    optional = key in cfg.OPTIONAL_G12_SHEETS
+                    try:
+                        ws = find_sheet(wb, key, None if optional else sc["index"])
+                    except KeyError:
+                        if optional:
+                            continue
+                        raise
+                    rows = self._read_grade_sheet(
+                        ws, sc["start_row"], name_to_lrn, known_lrns
+                    )
+                    for lrn, row in rows.items():
+                        grades = g12_grades_by_lrn.setdefault(lrn, {})
+                        grades[key] = merge_rows(grades.get(key), row)
+            finally:
+                wb.close()
+        students12 = list(students12_by_lrn.values()) + students12_without_lrn
 
         total = len(students12)
         if total == 0:
@@ -88,8 +144,12 @@ class Form9Engine:
             self._say(pct, f"Processing {i}/{total}: {label}")
             self.stats["processed"] += 1
             try:
-                missing = self._make_one(st, sems, g11_by_lrn, g12_sheets, used_names)
-                self.stats["success"] += 1
+                results_before = len(self.results)
+                missing = self._make_one(
+                    st, g11_by_lrn, g11_grades_by_lrn, g12_grades_by_lrn, used_names
+                )
+                if len(self.results) > results_before:
+                    self.stats["success"] += 1
                 if missing:
                     self.stats["missing"] += 1
                     self.log.append(f"MISSING  {label}: {', '.join(missing)}")
@@ -99,7 +159,7 @@ class Form9Engine:
 
         # nasa Grade 11 pero wala sa Grade 12 -> hindi na-generate, ilista lang
         g12_lrns = {s["lrn"] for s in students12 if s["lrn"]}
-        for s11 in students11:
+        for s11 in g11_by_lrn.values():
             if s11["lrn"] and s11["lrn"] not in g12_lrns:
                 self.log.append(f"SKIPPED  {s11['name']}: nasa Grade 11 pero wala sa Grade 12 (walang Form 9)")
 
@@ -115,9 +175,12 @@ class Form9Engine:
             f.write("\n".join(self.log) if self.log else "Walang problema.")
         return len(self.results)
 
-    def _make_one(self, st, sems, g11_by_lrn, g12_sheets, used_names):
+    def _make_one(self, st, g11_by_lrn, g11_grades_by_lrn, g12_grades_by_lrn, used_names):
         missing = []
         writes = {}
+
+        if not st["lrn"]:
+            return ["walang LRN sa Grade 12 MASTER SHEET"]
 
         # student info (galing sa Grade 12 MASTER SHEET) -> FORM 9
         for key, coord in cfg.FORM9_INFO.items():
@@ -132,12 +195,9 @@ class Form9Engine:
         g11 = g11_by_lrn.get(st["lrn"]) if st["lrn"] else None
         if g11 is None:
             missing.append("walang Grade 11 (LRN)")
-        keys = []
-        if g11 is not None:
-            keys.append(norm_name(g11["name"]))
-        keys.append(norm_name(st["name"]))  # panghuli: pangalan ng G12
+        g11_grades = g11_grades_by_lrn.get(st["lrn"], {})
         for sem, sc in cfg.G11_SHEETS.items():
-            row = next((sems[sem][k] for k in keys if k in sems[sem]), None)
+            row = g11_grades.get(sem)
             if row is None:
                 if g11 is not None:
                     missing.append(f"walang {sc['name']}")
@@ -148,11 +208,17 @@ class Form9Engine:
                     writes[dst] = v
 
         # G12 grades (pangalan ng student sa G12 file mismo)
-        gkey = norm_name(st["name"])
         for sheet, sc in cfg.G12_SHEETS.items():
-            row = g12_sheets[sheet].get(gkey)
+            optional = sheet in cfg.OPTIONAL_G12_SHEETS
+            row = g12_grades_by_lrn.get(st["lrn"], {}).get(sheet)
             if row is None:
-                missing.append(f"walang {sheet}")
+                if not optional:
+                    missing.append(f"walang {sheet}")
+                continue
+            grades = [clean(col_get(row, src)) for src, _ in sc["map"]]
+            if not any(value is not None for value in grades):
+                if not optional:
+                    missing.append(f"walang grades sa {sheet}")
                 continue
             for src, dst in sc["map"]:
                 v = clean(col_get(row, src))
