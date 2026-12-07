@@ -61,8 +61,8 @@ class App(tk.Tk):
         self.sf10_controller = SF10Controller(self)
         self.form9_controller = Form9Controller(self)
 
-        self.sidebar = Sidebar(self, [("sf10", "     SF10 GENERATE"),
-                                      ("form9", "     GRAD FORM 9")], self.show_page)
+        self.sidebar = Sidebar(self, [("sf10", "     SF10"),
+                                      ("form9", "     FORM 9")], self.show_page)
         self.sidebar.pack(side="left", fill="y")
 
         self.container = tk.Frame(self, bg=T.BG)

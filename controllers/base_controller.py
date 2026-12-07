@@ -69,10 +69,10 @@ class BaseController:
             var.set(p)
 
     def pick_g11(self):
-        self._pick_folder(self.g11_path, "Select Grade 11 Automated Conso and E-card folder")
+        self._pick_folder(self.g11_path, "Select Grade 11 Track folder")
 
     def pick_g12(self):
-        self._pick_folder(self.g12_path, "Select Grade 12 Automated Conso and E-card folder")
+        self._pick_folder(self.g12_path, "Select Grade 12 Track folder")
 
     def pick_template_folder(self):
         opts = {"title": "Choose template folder", "mustexist": True}

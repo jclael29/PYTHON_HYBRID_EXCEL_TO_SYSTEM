@@ -68,7 +68,17 @@ class FileSlot(tk.Frame):
         def refresh(*_):
             p = var.get()
             folder_name = os.path.basename(os.path.normpath(p)) if p else ""
-            label = f"{default_title}: {folder_name}" if folder_name else default_title
-            self.title.config(text="📁  " + label)
+            if folder_name:
+                self.title.config(
+                    text="📁  " + folder_name,
+                    fg="#1f5fbf",
+                    font=(T.FONT, 13, "bold"),
+                )
+            else:
+                self.title.config(
+                    text="🗎  " + default_title,
+                    fg="#000000",
+                    font=(T.FONT, 13),
+                )
         var.trace_add("write", refresh)
         refresh()

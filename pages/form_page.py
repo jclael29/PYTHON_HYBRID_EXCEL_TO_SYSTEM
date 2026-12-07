@@ -71,9 +71,9 @@ class FormPage(BasePage):
     def _build_form(self, parent):
         section_title(parent, "▥", "Folder Configuration")
         files = card(parent)
-        FileSlot(files, "GRADE 11 AUTOMATED CONSO AND ECARD", self.c.g11_path,
+        FileSlot(files, "GRADE 11 TRACK FOLDER", self.c.g11_path,
                  "Browse Folder", self.c.pick_g11)
-        FileSlot(files, "GRADE 12 AUTOMATED CONSO AND ECARD", self.c.g12_path,
+        FileSlot(files, "GRADE 12 TRACK FOLDER", self.c.g12_path,
                  "Browse Folder", self.c.pick_g12, divider=False)
 
         section_title(parent, "◔", "Processing")
