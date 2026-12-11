@@ -83,6 +83,7 @@ def _make_form9_workbook(path, student, grade, is_grade_11):
             _set_cell(ws, grade_row, "B", student["source_name"])
             _set_cell(ws, grade_row, "E", grade)
     else:
+        _set_cell(master, row, "B", student.get("source_name"))
         _set_cell(master, row, "H", student["last"])
         _set_cell(master, row, "I", student["first"])
         _set_cell(master, row, "J", student.get("middle"))
@@ -98,6 +99,41 @@ def _make_form9_workbook(path, student, grade, is_grade_11):
 
 
 class MultiFileOutputTests(unittest.TestCase):
+    def test_form9_matches_first_term_grades_by_master_sheet_name(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            g11_folder = os.path.join(temp_dir, "grade11")
+            g12_folder = os.path.join(temp_dir, "grade12")
+            os.makedirs(g11_folder)
+            os.makedirs(g12_folder)
+            template = os.path.join(temp_dir, "template.xlsx")
+            Workbook().save(template)
+            student = {
+                "lrn": "3001",
+                "source_name": "Student Name On Grade Sheets",
+                "last": "Different",
+                "first": "Master",
+                "sex": "FEMALE",
+            }
+            _make_form9_workbook(
+                os.path.join(g11_folder, "grade11.xlsx"), student, 80, True
+            )
+            _make_form9_workbook(
+                os.path.join(g12_folder, "grade12.xlsx"), student, 90, False
+            )
+
+            with patch("services.form9_engine.SingleSheetPatcher") as patcher:
+                patcher.return_value.build_bytes.side_effect = (
+                    lambda writes: repr(writes).encode("utf-8")
+                )
+                engine = Form9Engine(g11_folder, g12_folder, template, lambda *_: None)
+                engine.run()
+
+            self.assertEqual(engine.stats["missing"], 0)
+            self.assertEqual(engine.stats["failed"], 0)
+            writes = patcher.return_value.build_bytes.call_args.args[0]
+            first_term_cell = config_form9.G12_SHEETS["1ST T"]["map"][0][1]
+            self.assertEqual(writes[first_term_cell], 90)
+
     def test_form9_recalculates_saved_workbooks_with_excel(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             path = os.path.join(temp_dir, "student.xlsx")

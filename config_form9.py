@@ -10,6 +10,7 @@ PAGE_TITLE = "Form 9"
 # ---- Student info: GRADE 12 conso, sheet MASTER SHEET (pinaka unang sheet), row 8 pababa ----
 MASTER_START_ROW = 8
 MASTER_COLS = {
+    "source_name": "B",
     "last": "H",
     "first": "I",
     "middle": "J",
@@ -27,7 +28,7 @@ G11_MASTER_COLS = {"name": "B", "lrn": "C"}
 
 # Mga field na dapat TEXT (hindi ginagawang numero)
 TEXT_KEYS = {
-    "name", "last", "first", "middle", "sex", "father", "mother",
+    "name", "source_name", "last", "first", "middle", "sex", "father", "mother",
     "last_school", "school_year",
 }
 
@@ -52,7 +53,7 @@ G11_SHEETS = {
     "sem2": {
         "name": "2ND SEM CONSO", "index": 8, "start_row": 6,       # pang-9 na sheet
         "map": [("E", "K14"), ("H", "K15"), ("K", "K16"), ("N", "K17"), ("Q", "K18"),
-                ("T", "K19"), ("W", "K21"), ("Z", "K22"), ("AC", "K24")],
+                ("T", "K19"), ("W", "K21"), ("Z", "K22"), ("AC", "K24"), ("AF", "K25")],
     },
 }
 

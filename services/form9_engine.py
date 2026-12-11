@@ -11,7 +11,7 @@ import config_form9 as cfg
 from services.excel_utils import (
     check_xlsx, clean, clean_text, col_get, find_sheet, fmt_birthday,
     list_excel_files, lrns_in_row, merge_rows, norm_lrn, norm_name,
-    round_nearest_whole, safe_filename, sex_output_folder, unique_name_lrns,
+    round_nearest_whole, safe_filename, sex_output_folder,
 )
 from services.template_patcher import SingleSheetPatcher
 
@@ -106,6 +106,27 @@ class Form9Engine:
                 out[lrn] = merge_rows(out.get(lrn), row)
         return out
 
+    @staticmethod
+    def _name_to_lrn(students):
+        """Index all exact master-sheet name forms, excluding ambiguous aliases."""
+        matches = {}
+        ambiguous = set()
+        for student in students:
+            lrn = student.get("lrn")
+            if not lrn:
+                continue
+            for value in (student.get("name"), student.get("source_name")):
+                name = norm_name(value)
+                if not name:
+                    continue
+                if name in matches and matches[name] != lrn:
+                    ambiguous.add(name)
+                else:
+                    matches[name] = lrn
+        for name in ambiguous:
+            matches.pop(name, None)
+        return matches
+
     # ---- main ----
     def run(self):
         g11_files = list_excel_files(self.g11_path, "Grade 11")
@@ -132,7 +153,7 @@ class Form9Engine:
                         for field, value in student.items():
                             if existing.get(field) is None and value is not None:
                                 existing[field] = value
-                name_to_lrn = unique_name_lrns(students)
+                name_to_lrn = self._name_to_lrn(students)
                 known_lrns = {student["lrn"] for student in students if student["lrn"]}
                 for key, sc in cfg.G11_SHEETS.items():
                     ws = find_sheet(wb, sc["name"], sc["index"])
@@ -152,7 +173,7 @@ class Form9Engine:
             wb = load_workbook(path, data_only=True, read_only=True)
             try:
                 students = self._read_master(wb, cfg.MASTER_COLS)
-                name_to_lrn = unique_name_lrns(students)
+                name_to_lrn = self._name_to_lrn(students)
                 known_lrns = {student["lrn"] for student in students if student["lrn"]}
                 for student in students:
                     lrn = student["lrn"]
